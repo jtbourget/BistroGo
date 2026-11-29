@@ -19,6 +19,8 @@ public class CheckoutModel : PageModel
     private readonly IPickupSlotService _slotService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly TaxRateApiClient? _taxRateApiClient;
+    private readonly TimeProvider _time;
+    private readonly ICartPricingService _cartPricingService;
 
     public CheckoutModel(
         ICartService cart,
@@ -26,7 +28,9 @@ public class CheckoutModel : PageModel
         IOrderService orderService,
         IPickupSlotService slotService,
         UserManager<ApplicationUser> userManager,
-        TaxRateApiClient? taxRateApiClient = null)
+        TaxRateApiClient? taxRateApiClient = null,
+        TimeProvider? time = null,
+        ICartPricingService? cartPricingService = null)
     {
         _cart = cart;
         _orderRepo = orderRepo;
@@ -34,6 +38,8 @@ public class CheckoutModel : PageModel
         _slotService = slotService;
         _userManager = userManager;
         _taxRateApiClient = taxRateApiClient;
+        _time = time ?? TimeProvider.System;
+        _cartPricingService = cartPricingService ?? new CartPricingService(userManager, taxRateApiClient);
     }
 
     /// <summary>Cart line items (each is an OrderItem).</summary>
@@ -51,8 +57,21 @@ public class CheckoutModel : PageModel
     /// <summary>Final total (subtotal + tax).</summary>
     public decimal Total { get; set; }
 
+    public CartTableViewModel CartTable => new()
+    {
+        Lines = Lines,
+        Subtotal = Subtotal,
+        DiscountAmount = DiscountAmount,
+        Tax = Tax,
+        Total = Total,
+        IdPrefix = "checkout"
+    };
+
     /// <summary>List of active pickup time slots for selection.</summary>
     public List<PickupTimeSlot> AvailableSlots { get; set; } = new();
+
+    /// <summary>Current date in the restaurant's local time zone.</summary>
+    public DateOnly Today => DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
 
     // ═══════════════════════════════════════════════════════════════════
     // FORM INPUTS — bound from the checkout form
@@ -225,7 +244,7 @@ public class CheckoutModel : PageModel
     }
 
     // -- Helpers --
-    private const int DaysToShow = 1;   // today and tomorrow
+    private const int DaysToShow = 2;   // today and tomorrow
 
     // Fills the slot list from the slot service, so the page only offers times that can still be booked.
     private async Task LoadSlotsAsync()
@@ -357,23 +376,8 @@ public class CheckoutModel : PageModel
     private async Task<object> BuildCartJsonAsync(CartOwner? owner)
     {
         var cart = owner == null ? null : await _cart.GetCartAsync(owner);
-        var lines = cart?.Items.OrderBy(i => i.MenuItem?.Name ?? "").ToList() ?? new List<OrderItem>();
-
-        return new
-        {
-            lines = lines.Select(l => new
-            {
-                menuItemId = l.MenuItemId,
-                itemName = l.MenuItem?.Name ?? "",
-                unitPrice = l.UnitPrice,
-                quantity = l.Quantity,
-                total = l.UnitPrice * l.Quantity
-            }),
-            itemCount = lines.Sum(l => l.Quantity),
-            subtotal = cart?.Subtotal ?? 0m,
-            tax = cart?.Tax ?? 0m,
-            total = cart?.Total ?? 0m
-        };
+        var pricing = await _cartPricingService.CalculateCartAsync(cart, User);
+        return _cartPricingService.CreateCartResponse(pricing);
     }
 
     private async Task LoadCartAsync()
@@ -381,40 +385,13 @@ public class CheckoutModel : PageModel
         var owner = CartOwnerResolver.Find(HttpContext);
         var cart = owner == null ? null : await _cart.GetCartAsync(owner);
 
-        Lines = cart?.Items.OrderBy(i => i.MenuItem?.Name ?? "").ToList() ?? new List<OrderItem>();
+        var pricing = await _cartPricingService.CalculateCartAsync(cart, User);
 
-        if (cart != null)
-        {
-            // Fetch the current tax rate from the API (authoritative source)
-            // Falls back to the in-memory service if API call fails
-            var currentTaxRate = await GetCurrentTaxRateAsync();
-
-            // Get the current user's roles to determine if they qualify for employee discount
-            if (User.Identity?.IsAuthenticated == true)
-            {
-                var user = await _userManager.GetUserAsync(User);
-                if (user != null)
-                {
-                    var userRoles = await _userManager.GetRolesAsync(user);
-                    // Recalculate the cart with discount consideration and current tax rate
-                    OrderPricing.Recalculate(cart, userRoles, currentTaxRate);
-                }
-                else
-                {
-                    OrderPricing.Recalculate(cart, userRoles: null, currentTaxRate);
-                }
-            }
-            else
-            {
-                // For guests, recalculate without discount but with current tax rate
-                OrderPricing.Recalculate(cart, userRoles: null, currentTaxRate);
-            }
-
-            Subtotal = cart.Subtotal;
-            DiscountAmount = cart.DiscountAmount;
-            Tax = cart.Tax;
-            Total = cart.Total;
-        }
+        Lines = pricing.Lines;
+        Subtotal = pricing.Subtotal;
+        DiscountAmount = pricing.DiscountAmount;
+        Tax = pricing.Tax;
+        Total = pricing.Total;
     }
 
     /// <summary>

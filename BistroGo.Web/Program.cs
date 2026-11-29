@@ -9,6 +9,7 @@ using BistroGo.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,10 +30,15 @@ builder.Services.AddScoped<IOrderItemRepository, EfOrderItemRepository>();
 builder.Services.AddScoped<IPickupTimeSlotRepository, EfPickupTimeSlotRepository>();
 builder.Services.AddScoped<IReviewRepository, EfReviewRepository>();
 builder.Services.AddScoped<IExpenseRepository, EfExpenseRepository>();
-// The clock and pickup-slot settings, used by OrderService to check a slot is still bookable.
-builder.Services.AddSingleton(TimeProvider.System);
+// The clock and pickup-slot settings, used by OrderService and PickupSlotService in restaurant local time.
 builder.Services.Configure<PickupSlotOptions>(builder.Configuration.GetSection(PickupSlotOptions.SectionName));
+builder.Services.AddSingleton<TimeProvider>(sp =>
+{
+    var options = sp.GetRequiredService<IOptions<PickupSlotOptions>>().Value;
+    return new RestaurantTimeProvider(RestaurantTimeProvider.ResolveTimeZone(options.TimeZoneId));
+});
 builder.Services.AddScoped<IPickupSlotService, PickupSlotService>();
+builder.Services.AddHostedService<PickupSlotGeneratorService>();
 
 // API Clients
 var apiBaseUrl = builder.Configuration["ApiSettings:BaseUrl"] ?? "https://localhost:7242/";
@@ -75,6 +81,7 @@ AddApiClient<PickupSlotApiClient>();
 AddApiClient<ReviewApiClient>();
 AddApiClient<ExpenseApiClient>();
 AddApiClient<TaxRateApiClient>();
+builder.Services.AddScoped<ICartPricingService, CartPricingService>();
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {
@@ -101,13 +108,10 @@ using (var scope = app.Services.CreateScope())
     var dbContext = scope.ServiceProvider.GetRequiredService<BistroGoDBContext>();
     dbContext.Database.Migrate();
 
-    // DEMO ONLY: keep today and the next two days stocked with pickup slots
-    // (11:00-20:00, every 30 minutes, 10 orders each). Safe on every start because
-    // CreateDayAsync skips slots that already exist. To be replaced by the background
-    // slot generator in a later sprint.
-    var slotService = scope.ServiceProvider.GetRequiredService<IPickupSlotService>();
-    await slotService.CreateDayAsync(new BulkSlotRequest(
-        DateOnly.FromDateTime(DateTime.Today), new TimeOnly(11, 0), new TimeOnly(20, 0), 30, 10));
+    // Keep today and the next two days stocked with pickup slots on startup;
+    // PickupSlotGeneratorService refreshes the rolling window periodically while running.
+    var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+    await PickupSlotGeneratorService.EnsureUpcomingSlotsAsync(scope.ServiceProvider, timeProvider);
 }
 
 using (var scope = app.Services.CreateScope())

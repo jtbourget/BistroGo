@@ -10,6 +10,7 @@ using BistroGo.Data.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,7 +26,12 @@ builder.Services.AddScoped<ICartService, EfCartService>();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddScoped<IOrderService, OrderService>();
-builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.Configure<PickupSlotOptions>(builder.Configuration.GetSection(PickupSlotOptions.SectionName));
+builder.Services.AddSingleton<TimeProvider>(sp =>
+{
+    var options = sp.GetRequiredService<IOptions<PickupSlotOptions>>().Value;
+    return new RestaurantTimeProvider(RestaurantTimeProvider.ResolveTimeZone(options.TimeZoneId));
+});
 builder.Services.AddScoped<IPickupSlotService, PickupSlotService>();
 
 // Tax rate service: singleton so the in-memory rate persists across requests
@@ -63,8 +69,6 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LogoutPath = "/Account/Logout";
     options.AccessDeniedPath = "/Account/AccessDenied";
 });
-
-builder.Services.Configure<PickupSlotOptions>(builder.Configuration.GetSection(PickupSlotOptions.SectionName));
 
 var app = builder.Build();
 app.UseExceptionHandler();   // must be first, so it wraps everything below it

@@ -1,6 +1,7 @@
 using BistroGo.Core.Interfaces;
 using BistroGo.Core.Models;
 using BistroGo.Web.Cart;
+using BistroGo.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -12,11 +13,13 @@ public class IndexModel : PageModel
 {
     private readonly IMenuItemRepository _menu;
     private readonly ICartService _cart;
+    private readonly ICartPricingService _cartPricingService;
 
-    public IndexModel(IMenuItemRepository menu, ICartService cart)
+    public IndexModel(IMenuItemRepository menu, ICartService cart, ICartPricingService? cartPricingService = null)
     {
         _menu = menu;
         _cart = cart;
+        _cartPricingService = cartPricingService ?? new CartPricingService();
     }
 
     // View data: filtered menu, category dropdown options, and the active filter.
@@ -48,8 +51,9 @@ public class IndexModel : PageModel
         // Find (not FindOrCreate): viewing the menu must never create a cart.
         var owner = CartOwnerResolver.Find(HttpContext);
         var cart = owner == null ? null : await _cart.GetCartAsync(owner);
-        OrderLines = cart?.Items.ToList() ?? new List<OrderItem>();
-        OrderTotal = cart?.Total ?? 0m;
+        var pricing = await _cartPricingService.CalculateCartAsync(cart, User);
+        OrderLines = pricing.Lines;
+        OrderTotal = pricing.Total;
     }
 
     // Adds an item to the cart (creating the cart if needed) and redirects back, preserving the filter.
@@ -112,22 +116,8 @@ public class IndexModel : PageModel
     // Serializes the cart (lines, itemCount, total) into the JSON shape the modal script expects.
     private async Task<IActionResult> CartJsonAsync(CartOwner? owner)
     {
-        // Null owner means no cart: return empty lines and a zero total.
         var cart = owner == null ? null : await _cart.GetCartAsync(owner);
-        var lines = cart?.Items.OrderBy(i => i.MenuItem!.Name).ToList() ?? new List<OrderItem>();
-
-        return new JsonResult(new
-        {
-            lines = lines.Select(l => new
-            {
-                menuItemId = l.MenuItemId,
-                itemName = l.MenuItem?.Name ?? "",
-                unitPrice = l.UnitPrice,
-                quantity = l.Quantity,
-                total = l.UnitPrice * l.Quantity
-            }),
-            itemCount = lines.Sum(l => l.Quantity),
-            subtotal = lines.Sum(l => l.UnitPrice * l.Quantity)
-        });
+        var pricing = await _cartPricingService.CalculateCartAsync(cart, User);
+        return new JsonResult(_cartPricingService.CreateCartResponse(pricing));
     }
 }

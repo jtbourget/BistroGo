@@ -12,4 +12,10 @@ public class PickupSlotOptions
     /// if it starts at least this long from now.
     /// </summary>
     public int LeadTimeMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// IANA or Windows time zone ID for the restaurant's local clock (e.g. "America/Chicago").
+    /// Ensures pickup slot availability and seeding use restaurant local time even when hosted in UTC.
+    /// </summary>
+    public string TimeZoneId { get; set; } = "America/Chicago";
 }

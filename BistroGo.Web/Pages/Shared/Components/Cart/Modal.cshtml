@@ -12,44 +12,7 @@
                     Your cart is empty. Add items from the menu to get started.
                 </div>
 
-                <table class="table align-middle mb-0 @(Model.Lines.Any() ? "" : "d-none")" id="cartTable">
-                    <thead>
-                        <tr>
-                            <th>Item</th>
-                            <th class="text-end">Price</th>
-                            <th class="text-center" style="width: 160px;">Quantity</th>
-                            <th class="text-end">Subtotal</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody id="cartTableBody">
-                        @foreach (var line in Model.Lines)
-                        {
-                            <tr data-menu-item-id="@line.MenuItemId">
-                                <td>@line.MenuItem!.Name</td>
-                                <td class="text-end">$@line.UnitPrice.ToString("0.00")</td>
-                                <td class="text-center">
-                                    <div class="d-flex justify-content-center gap-1">
-                                        <button type="button" class="btn btn-sm btn-outline-primary js-qty-decrease">−</button>
-                                        <span class="px-2 align-self-center js-qty">@line.Quantity</span>
-                                        <button type="button" class="btn btn-sm btn-outline-primary js-qty-increase">+</button>
-                                    </div>
-                                </td>
-                                <td class="text-end js-line-total">$@((line.UnitPrice * line.Quantity).ToString("0.00"))</td>
-                                <td class="text-end">
-                                    <button type="button" class="btn btn-sm btn-link text-danger p-0 js-remove-line" title="Remove">✕</button>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                    <tfoot>
-                        <tr>
-                            <td colspan="3" class="text-end fw-bold">Subtotal:</td>
-                            <td class="text-end card-price" id="cartTotal">$@Model.Total.ToString("0.00")</td>
-                            <td></td>
-                        </tr>
-                    </tfoot>
-                </table>
+                <partial name="_CartTable" model="Model.CartTable" />
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Close</button>
