@@ -1,0 +1,56 @@
+@using BistroGo.Web.Cart
+@model CartTableViewModel
+
+<table class="table align-middle mb-0 @(Model.Lines.Any() ? "" : "d-none")" id="@Model.TableId">
+    <thead>
+        <tr>
+            <th>Item</th>
+            <th class="text-end">Unit Price</th>
+            <th class="text-center" style="width: 160px;">Quantity</th>
+            <th class="text-end">Subtotal</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody id="@Model.TableBodyId">
+        @foreach (var line in Model.Lines)
+        {
+            <tr data-menu-item-id="@line.MenuItemId">
+                <td>@(line.MenuItem?.Name ?? "")</td>
+                <td class="text-end">$@line.UnitPrice.ToString("0.00")</td>
+                <td class="text-center">
+                    <div class="d-flex justify-content-center gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-primary js-qty-decrease">−</button>
+                        <span class="px-2 align-self-center js-qty">@line.Quantity</span>
+                        <button type="button" class="btn btn-sm btn-outline-primary js-qty-increase">+</button>
+                    </div>
+                </td>
+                <td class="text-end js-line-total">$@((line.UnitPrice * line.Quantity).ToString("0.00"))</td>
+                <td class="text-end">
+                    <button type="button" class="btn btn-sm btn-link text-danger p-0 js-remove-line" title="Remove">✕</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+    <tfoot>
+        <tr>
+            <td colspan="3" class="text-end text-muted">Subtotal:</td>
+            <td class="text-end" id="@Model.SubtotalId">$@Model.Subtotal.ToString("0.00")</td>
+            <td></td>
+        </tr>
+        <tr class="table-success @(Model.DiscountAmount > 0 ? "" : "d-none")" id="@Model.DiscountRowId">
+            <td colspan="3" class="text-end text-success">Employee Discount (20%):</td>
+            <td class="text-end text-success" id="@Model.DiscountId">-$@Model.DiscountAmount.ToString("0.00")</td>
+            <td></td>
+        </tr>
+        <tr>
+            <td colspan="3" class="text-end text-muted">Tax:</td>
+            <td class="text-end" id="@Model.TaxId">$@Model.Tax.ToString("0.00")</td>
+            <td></td>
+        </tr>
+        <tr>
+            <td colspan="3" class="text-end fw-bold">Total:</td>
+            <td class="text-end card-price" id="@Model.TotalId">$@Model.Total.ToString("0.00")</td>
+            <td></td>
+        </tr>
+    </tfoot>
+</table>

@@ -61,7 +61,7 @@ public class CheckoutPageModelTests
         return (successProp is bool s && s, msgProp, orderIdProp);
     }
 
-    private CheckoutModel CreateModel(ClaimsPrincipal? user = null, Guid? guestToken = null)
+    private CheckoutModel CreateModel(ClaimsPrincipal? user = null, Guid? guestToken = null, TimeProvider? time = null)
     {
         user ??= new ClaimsPrincipal(new ClaimsIdentity());
 
@@ -81,7 +81,7 @@ public class CheckoutPageModelTests
             ViewData = viewData
         };
 
-        return new CheckoutModel(_cart, _orderRepo, _orderService, _pickupSlotService, _userManager, _taxRateApiClient)
+        return new CheckoutModel(_cart, _orderRepo, _orderService, _pickupSlotService, _userManager, _taxRateApiClient, time)
         {
             PageContext = pageContext,
             TempData = tempData
@@ -368,5 +368,28 @@ public class CheckoutPageModelTests
         // Assert
         Assert.IsType<PageResult>(result);
         Assert.Single(model.Lines);
+    }
+
+    [Fact]
+    public async Task OnGetAsync_RequestsTodayAndTomorrow_AndUsesInjectedClockForToday()
+    {
+        var token = Guid.NewGuid();
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 11, 28, 18, 0, 0, TimeSpan.Zero));
+        var model = CreateModel(guestToken: token, time: clock);
+        var cart = new Order
+        {
+            Id = 90,
+            GuestToken = token,
+            Items = new List<OrderItem>
+            {
+                new() { Id = 1, MenuItemId = 1, Quantity = 1, UnitPrice = 10.00m, MenuItem = new MenuItem { Id = 1, Name = "Pasta" } }
+            }
+        };
+        _cart.GetCartAsync(Arg.Any<CartOwner>()).Returns(cart);
+
+        await model.OnGetAsync();
+
+        await _pickupSlotService.Received(1).GetUpcomingAsync(2);
+        Assert.Equal(new DateOnly(2026, 11, 28), model.Today);
     }
 }
