@@ -6,6 +6,7 @@ using BistroGo.Core.Interfaces;
 using BistroGo.Core.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.Http;
 
 namespace BistroGo.Web.Pages.Inventory;
 
@@ -134,12 +135,31 @@ public class IndexModel : PageModel
                 cat = await _categoryRepo.AddAsync(new MenuCategory { Name = EditItem.Category.Trim() });
             }
 
-            // Update fields
-            existingItem.Name = EditItem.Name.Trim();
-            existingItem.Description = EditItem.Description.Trim();
-            existingItem.Price = EditItem.Price;
-            existingItem.CategoryId = cat.Id;
-            existingItem.ImageUrl = string.IsNullOrWhiteSpace(EditItem.ImageUrl) ? null : EditItem.ImageUrl.Trim();
+        // Handle File Upload for Edit
+        string? imagePath = existingItem.ImageUrl; 
+        if (EditItem.ImageFile != null && EditItem.ImageFile.Length > 0)
+        {
+            var fileName = Guid.NewGuid().ToString() + Path.GetExtension(EditItem.ImageFile.FileName);
+            var savePath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot/images/menu", fileName);
+            using (var stream = new FileStream(savePath, FileMode.Create))
+            {
+                await EditItem.ImageFile.CopyToAsync(stream);
+            }
+            imagePath = "/images/menu/" + fileName;
+
+            // Delete the old image to save space
+            if (!string.IsNullOrEmpty(existingItem.ImageUrl))
+            {
+                var oldPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", existingItem.ImageUrl.TrimStart('/'));
+                if (System.IO.File.Exists(oldPath)) System.IO.File.Delete(oldPath);
+            }
+        }
+        // Update fields
+        existingItem.Name = EditItem.Name.Trim();
+        existingItem.Description = EditItem.Description.Trim();
+        existingItem.Price = EditItem.Price;
+        existingItem.CategoryId = cat.Id;
+        existingItem.ImageUrl = imagePath;
 
             await _menuItemRepo.UpdateAsync(existingItem);
 
@@ -304,7 +324,7 @@ public class IndexModel : PageModel
         public string Description { get; set; } = "";
         public decimal Price { get; set; }
         public string Category { get; set; } = "";
-        public string? ImageUrl { get; set; }
+        public IFormFile? ImageFile { get; set; } // Optional file upload for the image
     }
 
     public class EditItemInput
@@ -314,7 +334,8 @@ public class IndexModel : PageModel
         public string Description { get; set; } = "";
         public decimal Price { get; set; }
         public string Category { get; set; } = "";
-        public string? ImageUrl { get; set; }
+        public IFormFile? ImageFile { get; set; } // Optional file upload for the image
+        public string? ExistingImageUrl { get; set; } // For keeping the old image if no new one is uploaded
     }
 
     public class EditCategoryInput
