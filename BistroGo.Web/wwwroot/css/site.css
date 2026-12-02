@@ -946,6 +946,39 @@ input[type="file"].form-control {
     }
 
 /* ═══════════════════════════════════════════════════
+   INVENTORY CARD IMAGES
+   ═══════════════════════════════════════════════════ */
+/* Ensure the card is a positioning container */
+.inventory-card {
+    position: relative;
+    overflow: hidden;
+}
+
+/* The image container */
+.inventory-card-image {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+    width: 70px;
+    height: 70px;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(74, 44, 23, 0.1);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #fdfaf6; /* Fallback if image is transparent */
+}
+
+    /* The actual image */
+    .inventory-card-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+/* ═══════════════════════════════════════════════════
    PASSWORD TOOLTIP ICON
    ═══════════════════════════════════════════════════ */
 .password-tooltip {
