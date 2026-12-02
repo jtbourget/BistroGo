@@ -44,10 +44,20 @@
                 @foreach (var item in Model.Items)
                 {
                     <div class="col-md-6">
-                        <div class="card h-100">
+                        <div class="card h-100 inventory-card">
+
+                            <!-- NEW: Image display in the top right -->
+                            @if (!string.IsNullOrEmpty(item.ImageUrl))
+                            {
+                                <div class="inventory-card-image">
+                                    <img src="@item.ImageUrl" alt="@item.Name" />
+                                </div>
+                            }
+
                             <div class="card-body d-flex flex-column">
                                 <div class="d-flex justify-content-between align-items-start mb-1">
-                                    <h5 class="card-title mb-0">@item.Name</h5>
+                                    <!-- Added padding-right to the title so it wraps before hitting the image -->
+                                    <h5 class="card-title mb-0" style="padding-right: 4rem;">@item.Name</h5>
                                     <button type="button"
                                             class="btn btn-sm btn-link text-danger p-0"
                                             title="Delete"
@@ -59,7 +69,10 @@
                                     </button>
                                 </div>
                                 <span class="badge bg-secondary menu-category-badge mb-2">@(item.Category?.Name ?? "")</span>
-                                <p class="text-muted small flex-grow-1 mb-2">@item.Description</p>
+
+                                <!-- Added padding-right to the description as well -->
+                                <p class="text-muted small flex-grow-1 mb-2" style="padding-right: 4rem;">@item.Description</p>
+
                                 <!-- Edit Button -->
                                 <div class="d-flex justify-content-between align-items-center mt-auto">
                                     <span class="card-price">$@item.Price.ToString("0.00")</span>
