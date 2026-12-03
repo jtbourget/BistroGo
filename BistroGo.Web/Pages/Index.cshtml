@@ -2,6 +2,9 @@
 @model IndexModel
 @{
     ViewData["Title"] = "Welcome";
+
+    // Signed-in users don't need the Login and Register links below.
+    bool isSignedIn = User.Identity?.IsAuthenticated == true;
 }
 
 <div class="page-header">
@@ -29,12 +32,36 @@
         </p>
 
         <div class="d-flex justify-content-center gap-3 mt-4">
+            @inject UserManager<ApplicationUser> UserManager
+            @{
+                ApplicationUser? currentUser = await UserManager.GetUserAsync(User);
+                string displayName = currentUser?.FirstName ?? User.Identity?.Name ?? "Guest";
+            }
+            @if (currentUser != null)
+            {
+               <h2 class="mb-1" style="color:sandybrown; line-height: 1.2;">
+                    Welcome back, @displayName!
+                </h2>
+            }
+            @if (currentUser == null)
+            {
+                <h2 class="mb-1" style="color:sandybrown; line-height: 1.2;">
+                    Welcome, @displayName!
+                </h2>
+            }
+        </div>
+
+        <div class="d-flex justify-content-center gap-3 mt-4">
+            
             <a asp-page="/Menu/Index" class="btn btn-primary btn-lg px-5 shadow-sm">
                 Browse Menu
             </a>
-            <a asp-page="/Account/Login" class="btn btn-outline-primary btn-lg px-5">
-                Login
-            </a>
+            @if (!isSignedIn)
+            {
+                <a asp-page="/Account/Login" class="btn btn-outline-primary btn-lg px-5">
+                    Login
+                </a>
+            }
         </div>
     </div>
 
@@ -123,13 +150,16 @@
 <!-- ═══════════════════════════════════════════════════════════════
      ACCOUNT SHORTCUTS
      ═══════════════════════════════════════════════════════════════ -->
-<div class="mt-5 pt-3 text-center">
-    <p class="small text-muted">
-        Already have an account?
-        <a asp-page="/Account/Login" class="text-decoration-none" style="color: #b5651d;">Log in</a>
-    </p>
-    <p class="small text-muted">
-        Don't have an account yet?
-         <a asp-page="/Account/Register" class="text-decoration-none" style="color: #b5651d;">Register</a>
-    </p>
-</div>
+@if (!isSignedIn)
+{
+    <div class="mt-5 pt-3 text-center">
+        <p class="small text-muted">
+            Already have an account?
+            <a asp-page="/Account/Login" class="text-decoration-none" style="color: #b5651d;">Log in</a>
+        </p>
+        <p class="small text-muted">
+            Don't have an account yet?
+            <a asp-page="/Account/Register" class="text-decoration-none" style="color: #b5651d;">Register</a>
+        </p>
+    </div>
+}
