@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Claims;
 using BistroGo.Core.Interfaces;
 using BistroGo.Core.Models;
+using BistroGo.Core.Scheduling;
 using BistroGo.Data.Identity;
 using BistroGo.Web.Pages.Orders;
 using Microsoft.AspNetCore.Authorization;
@@ -28,7 +29,7 @@ public class OrdersIndexPageModelTests
             _userStore, null, null, null, null, null, null, null, null);
     }
 
-    private IndexModel CreateModel(ClaimsPrincipal? user = null)
+    private IndexModel CreateModel(ClaimsPrincipal? user = null, TimeProvider? time = null)
     {
         user ??= new ClaimsPrincipal(new ClaimsIdentity(new[]
         {
@@ -48,7 +49,7 @@ public class OrdersIndexPageModelTests
             ViewData = viewData
         };
 
-        return new IndexModel(_orderRepo, _userManager)
+        return new IndexModel(_orderRepo, _userManager, time)
         {
             PageContext = pageContext,
             TempData = tempData
@@ -297,5 +298,58 @@ public class OrdersIndexPageModelTests
         };
         Assert.Equal(DateTimeKind.Local, orderWithLocal.LocalPlacedAt.Kind);
         Assert.Equal(localTime, orderWithLocal.LocalPlacedAt);
+    }
+
+    [Fact]
+    public async Task OnGetAsync_ConvertsPlacedAtToConfiguredRestaurantTimeZone()
+    {
+        var chicagoTz = RestaurantTimeProvider.ResolveTimeZone("America/Chicago");
+        var restaurantClock = new RestaurantTimeProvider(chicagoTz);
+
+        // 18:52 UTC on Dec 7, 2026 is 12:52 PM CST (UTC-6) in America/Chicago.
+        // SQLite returns DateTimeKind.Unspecified for stored UTC timestamps.
+        var orders = new List<Order>
+        {
+            new()
+            {
+                Id = 42,
+                IsFinalized = true,
+                GuestName = "Alice",
+                Status = new OrderStatus { Id = OrderStatusIds.Received, Name = "Received" },
+                CreatedAt = new DateTime(2026, 12, 7, 18, 45, 0, DateTimeKind.Unspecified),
+                FinalizedAt = new DateTime(2026, 12, 7, 18, 52, 0, DateTimeKind.Unspecified),
+                Items = new List<OrderItem>()
+            }
+        };
+
+        _orderRepo.GetAllAsync().Returns(orders);
+        var model = CreateModel(time: restaurantClock);
+
+        await model.OnGetAsync();
+
+        var dto = Assert.Single(model.CurrentOrders);
+        Assert.Equal(new DateTime(2026, 12, 7, 12, 52, 0), dto.PlacedAt);
+        Assert.Equal("12:52 PM", dto.PlacedAt.ToString("h:mm tt"));
+    }
+
+    [Fact]
+    public void Order_GetLocalPlacedAt_ConvertsUtcAndUnspecifiedIntoTargetTimeZone()
+    {
+        var chicagoTz = RestaurantTimeProvider.ResolveTimeZone("America/Chicago");
+
+        var winterOrder = new Order
+        {
+            CreatedAt = new DateTime(2026, 12, 7, 18, 0, 0, DateTimeKind.Utc),
+            FinalizedAt = new DateTime(2026, 12, 7, 18, 30, 0, DateTimeKind.Unspecified)
+        };
+        Assert.Equal(new DateTime(2026, 12, 7, 12, 30, 0), winterOrder.GetLocalPlacedAt(chicagoTz));
+
+        // When FinalizedAt is null, falls back to CreatedAt
+        var draftOrder = new Order
+        {
+            CreatedAt = new DateTime(2026, 7, 7, 18, 0, 0, DateTimeKind.Utc),
+            FinalizedAt = null
+        };
+        Assert.Equal(new DateTime(2026, 7, 7, 13, 0, 0), draftOrder.GetLocalPlacedAt(chicagoTz));
     }
 }

@@ -29,4 +29,20 @@ public sealed class RestaurantTimeProvider : TimeProvider
 
         return TimeZoneInfo.Local;
     }
+
+    /// <summary>
+    /// Converts a stored timestamp (UTC, Unspecified assumed UTC from SQLite, or Local)
+    /// into <paramref name="timeZone"/> (or <see cref="TimeZoneInfo.Local"/> when omitted).
+    /// </summary>
+    public static DateTime ConvertToZone(DateTime timestamp, TimeZoneInfo? timeZone = null)
+    {
+        var targetZone = timeZone ?? TimeZoneInfo.Local;
+        if (timestamp.Kind == DateTimeKind.Local)
+        {
+            return TimeZoneInfo.ConvertTime(timestamp, targetZone);
+        }
+
+        var utc = DateTime.SpecifyKind(timestamp, DateTimeKind.Utc);
+        return TimeZoneInfo.ConvertTimeFromUtc(utc, targetZone);
+    }
 }

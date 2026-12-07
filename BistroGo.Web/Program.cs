@@ -155,6 +155,10 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Serve runtime-uploaded files in wwwroot (e.g., menu images uploaded via Manage Inventory)
+// alongside build-time assets handled by MapStaticAssets().
+app.UseStaticFiles();
+
 app.UseRouting();
 
 app.UseAuthentication();

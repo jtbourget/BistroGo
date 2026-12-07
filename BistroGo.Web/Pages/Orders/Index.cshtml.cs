@@ -13,11 +13,13 @@ public class IndexModel : PageModel
 {
     private readonly IOrderRepository _orderRepo;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly TimeProvider _time;
 
-    public IndexModel(IOrderRepository orderRepo, UserManager<ApplicationUser> userManager)
+    public IndexModel(IOrderRepository orderRepo, UserManager<ApplicationUser> userManager, TimeProvider? time = null)
     {
         _orderRepo = orderRepo;
         _userManager = userManager;
+        _time = time ?? TimeProvider.System;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -105,7 +107,7 @@ public class IndexModel : PageModel
                 CustomerEmail = o.GuestEmail,
                 PickupSlotId = o.PickupSlotId,
                 PickupTime = o.PickupSlot?.StartTime.ToString("h:mm tt"),
-                PlacedAt = o.LocalPlacedAt,
+                PlacedAt = o.GetLocalPlacedAt(_time.LocalTimeZone),
                 Status = o.Status?.Name ?? "Received",
                 Total = o.Total,
                 ConfirmationCode = o.ConfirmationCode,

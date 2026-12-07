@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using BistroGo.Core.Identity;
 using BistroGo.Core.Interfaces;
 using BistroGo.Core.Models;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 
 namespace BistroGo.Web.Pages.Inventory;
@@ -15,11 +16,16 @@ public class IndexModel : PageModel
 {
     private readonly IMenuItemRepository _menuItemRepo;
     private readonly IMenuCategoryRepository _categoryRepo;
+    private readonly IWebHostEnvironment? _env;
 
-    public IndexModel(IMenuItemRepository menuItemRepo, IMenuCategoryRepository categoryRepo)
+    public IndexModel(
+        IMenuItemRepository menuItemRepo,
+        IMenuCategoryRepository categoryRepo,
+        IWebHostEnvironment? env = null)
     {
         _menuItemRepo = menuItemRepo;
         _categoryRepo = categoryRepo;
+        _env = env;
     }
 
     // Data rendered on the page: all items (grouped by category) and all categories.
@@ -63,17 +69,7 @@ public class IndexModel : PageModel
         }
 
         // Handle Images Upload
-        string? imagePath = null;
-        if (NewItem.ImageFile != null && NewItem.ImageFile.Length > 0)
-        {
-            var fileName = Guid.NewGuid().ToString() + Path.GetExtension(NewItem.ImageFile.FileName);
-            var savePath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot/images/menu", fileName);
-            using (var stream = new FileStream(savePath, FileMode.Create))
-            {
-                await NewItem.ImageFile.CopyToAsync(stream);
-            }
-            imagePath = "/images/menu/" + fileName;
-        }
+        string? imagePath = await SaveMenuImageAsync(NewItem.ImageFile);
 
         await _menuItemRepo.AddAsync(new MenuItem
         {
@@ -115,24 +111,7 @@ public class IndexModel : PageModel
         }
 
         // Handle File Upload for Edit
-        string? imagePath = existingItem.ImageUrl; 
-        if (EditItem.ImageFile != null && EditItem.ImageFile.Length > 0)
-        {
-            var fileName = Guid.NewGuid().ToString() + Path.GetExtension(EditItem.ImageFile.FileName);
-            var savePath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot/images/menu", fileName);
-            using (var stream = new FileStream(savePath, FileMode.Create))
-            {
-                await EditItem.ImageFile.CopyToAsync(stream);
-            }
-            imagePath = "/images/menu/" + fileName;
-
-            // Delete the old image to save space
-            if (!string.IsNullOrEmpty(existingItem.ImageUrl))
-            {
-                var oldPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", existingItem.ImageUrl.TrimStart('/'));
-                if (System.IO.File.Exists(oldPath)) System.IO.File.Delete(oldPath);
-            }
-        }
+        string? imagePath = await SaveMenuImageAsync(EditItem.ImageFile, existingItem.ImageUrl);
         // Update fields
         existingItem.Name = EditItem.Name.Trim();
         existingItem.Description = EditItem.Description.Trim();
@@ -235,6 +214,43 @@ public class IndexModel : PageModel
             .OrderBy(i => i.Category?.Name ?? "")
             .ThenBy(i => i.Name)
             .ToList();
+    }
+
+    private string GetWebRootPath() =>
+        string.IsNullOrWhiteSpace(_env?.WebRootPath)
+            ? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot")
+            : _env.WebRootPath;
+
+    // Saves an uploaded menu image into wwwroot/images/menu and deletes the previous file when replacing.
+    private async Task<string?> SaveMenuImageAsync(IFormFile? imageFile, string? existingImageUrl = null)
+    {
+        if (imageFile == null || imageFile.Length == 0)
+        {
+            return existingImageUrl;
+        }
+
+        var webRoot = GetWebRootPath();
+        var uploadDir = Path.Combine(webRoot, "images", "menu");
+        Directory.CreateDirectory(uploadDir);
+
+        var fileName = Guid.NewGuid().ToString() + Path.GetExtension(imageFile.FileName);
+        var savePath = Path.Combine(uploadDir, fileName);
+        await using (var stream = new FileStream(savePath, FileMode.Create))
+        {
+            await imageFile.CopyToAsync(stream);
+        }
+
+        if (!string.IsNullOrEmpty(existingImageUrl))
+        {
+            var relativePath = existingImageUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+            var oldPath = Path.Combine(webRoot, relativePath);
+            if (System.IO.File.Exists(oldPath))
+            {
+                System.IO.File.Delete(oldPath);
+            }
+        }
+
+        return "/images/menu/" + fileName;
     }
 
     // Form models for the add/edit actions; each maps directly to its modal's fields.
