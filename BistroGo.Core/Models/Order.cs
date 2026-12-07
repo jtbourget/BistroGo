@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using BistroGo.Core.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace BistroGo.Core.Models
@@ -80,9 +81,7 @@ namespace BistroGo.Core.Models
         /// Handles DateTimeKind.Utc, DateTimeKind.Local, and DateTimeKind.Unspecified (from SQLite).
         /// </summary>
         [NotMapped]
-        public DateTime LocalCreatedAt => CreatedAt.Kind == DateTimeKind.Local
-            ? CreatedAt
-            : DateTime.SpecifyKind(CreatedAt, DateTimeKind.Utc).ToLocalTime();
+        public DateTime LocalCreatedAt => RestaurantTimeProvider.ConvertToZone(CreatedAt);
 
         /// <summary>
         /// Converts the UTC-stored FinalizedAt timestamp to local time for user-facing display.
@@ -90,9 +89,7 @@ namespace BistroGo.Core.Models
         /// </summary>
         [NotMapped]
         public DateTime? LocalFinalizedAt => FinalizedAt.HasValue
-            ? (FinalizedAt.Value.Kind == DateTimeKind.Local
-                ? FinalizedAt.Value
-                : DateTime.SpecifyKind(FinalizedAt.Value, DateTimeKind.Utc).ToLocalTime())
+            ? RestaurantTimeProvider.ConvertToZone(FinalizedAt.Value)
             : null;
 
         /// <summary>
@@ -101,6 +98,13 @@ namespace BistroGo.Core.Models
         /// </summary>
         [NotMapped]
         public DateTime LocalPlacedAt => LocalFinalizedAt ?? LocalCreatedAt;
+
+        /// <summary>
+        /// Converts the UTC-stored placed timestamp (FinalizedAt ?? CreatedAt) into
+        /// <paramref name="timeZone"/> (or <see cref="TimeZoneInfo.Local"/> when omitted).
+        /// </summary>
+        public DateTime GetLocalPlacedAt(TimeZoneInfo? timeZone = null) =>
+            RestaurantTimeProvider.ConvertToZone(FinalizedAt ?? CreatedAt, timeZone);
 
         // Soft delete: archived orders are hidden from the live kitchen queue
         // but stay in the database so kitchen staff can review past orders.
