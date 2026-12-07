@@ -1,5 +1,6 @@
 using BistroGo.Core.Interfaces;
 using BistroGo.Core.Models;
+using BistroGo.Data.DataAccess;
 using BistroGo.Web.Pages.Inventory;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -7,6 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 
 namespace BistroGo.Tests;
@@ -143,5 +146,32 @@ public class InventoryImageUploadTests : IDisposable
         Assert.EndsWith(".jpg", existingItem.ImageUrl);
         var newDiskPath = Path.Combine(_tempWebRoot, existingItem.ImageUrl!.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
         Assert.True(File.Exists(newDiskPath));
+    }
+
+    [Fact]
+    public void SeededMenuItems_HaveImageUrlsPointingToExistingWebRootFiles()
+    {
+        using var connection = new SqliteConnection("DataSource=:memory:");
+        connection.Open();
+
+        var options = new DbContextOptionsBuilder<BistroGoDBContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        using var db = new BistroGoDBContext(options);
+        db.Database.Migrate();
+
+        var webRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BistroGo.Web", "wwwroot"));
+        var items = db.MenuItems.OrderBy(i => i.Id).ToList();
+
+        Assert.Equal(8, items.Count);
+        foreach (var item in items)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(item.ImageUrl), $"Missing ImageUrl for {item.Name}");
+            Assert.StartsWith("/images/menu/", item.ImageUrl);
+
+            var diskPath = Path.Combine(webRoot, item.ImageUrl!.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+            Assert.True(File.Exists(diskPath), $"Image file missing for {item.Name}: {diskPath}");
+        }
     }
 }
